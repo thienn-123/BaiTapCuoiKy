@@ -1,0 +1,12 @@
+const router = require('express').Router();
+const User = require('../models/User');
+const Course = require('../models/Course');
+const Enrollment = require('../models/Enrollment');
+const Assignment = require('../models/Assignment');
+const { protect, allow } = require('../middleware/auth');
+router.use(protect, allow('admin'));
+router.get('/users', async (_req, res, next) => { try { res.json({ users: await User.find().select('-password').sort('-createdAt') }); } catch (err) { next(err); } });
+router.patch('/users/:id/block', async (req, res, next) => { try { if (typeof req.body.isBlocked !== 'boolean') return res.status(400).json({ message: 'isBlocked phải là true hoặc false.' }); if (String(req.params.id) === String(req.user._id) && req.body.isBlocked) return res.status(400).json({ message: 'Không thể tự khóa tài khoản quản trị.' }); const user = await User.findByIdAndUpdate(req.params.id, { isBlocked: req.body.isBlocked }, { new: true }).select('-password'); if (!user) return res.status(404).json({ message: 'Không tìm thấy người dùng.' }); res.json({ user }); } catch (err) { next(err); } });
+router.get('/courses', async (_req, res, next) => { try { res.json({ courses: await Course.find().populate('instructor', 'name email').sort('-createdAt') }); } catch (err) { next(err); } });
+router.delete('/courses/:id', async (req, res, next) => { try { const course = await Course.findById(req.params.id); if (!course) return res.status(404).json({ message: 'Không tìm thấy khóa học.' }); await Promise.all([course.deleteOne(), Enrollment.deleteMany({ course: course._id }), Assignment.deleteMany({ course: course._id })]); res.json({ message: 'Đã xóa khóa học.' }); } catch (err) { next(err); } });
+module.exports = router;
